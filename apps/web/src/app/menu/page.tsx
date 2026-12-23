@@ -20,6 +20,8 @@ export default function MenuPage() {
     data: items,
     isLoading,
     isError,
+    refetch,
+    isFetching,
   } = useMenuItems({
     category: activeCategory ?? undefined,
     search: search || undefined,
@@ -89,7 +91,7 @@ export default function MenuPage() {
               ))}
             </div>
           ) : isError ? (
-            <ErrorState />
+            <ErrorState onRetry={() => void refetch()} retrying={isFetching} />
           ) : !items || items.length === 0 ? (
             <EmptyState query={search} category={activeCategoryName} />
           ) : (
@@ -119,13 +121,37 @@ export default function MenuPage() {
   );
 }
 
-function ErrorState() {
+function ErrorState({
+  onRetry,
+  retrying,
+}: {
+  onRetry: () => void;
+  retrying: boolean;
+}) {
   return (
     <div className="border-border bg-surface/50 rounded-3xl border p-16 text-center">
       <Frown className="text-muted mx-auto size-12" />
-      <h3 className="font-display text-foreground mt-4 text-xl">Menu unavailable</h3>
-      <p className="text-muted mt-2 text-sm">
-        We couldn&apos;t reach the kitchen. Make sure the API is running on port 4000.
+      <h3 className="font-display text-foreground mt-4 text-xl">
+        We couldn&apos;t load the menu
+      </h3>
+      <p className="text-muted mx-auto mt-2 max-w-sm text-sm">
+        Something went wrong on our side, not yours. Give it another go — and if
+        it keeps happening, call us and we&apos;ll take your order the
+        old-fashioned way.
+      </p>
+      <button
+        type="button"
+        onClick={onRetry}
+        disabled={retrying}
+        className="bg-primary text-background hover:bg-primary/90 focus-visible:ring-primary focus-visible:ring-offset-background mt-6 inline-flex min-h-11 items-center justify-center rounded-full px-6 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+      >
+        {retrying ? 'Trying again…' : 'Try again'}
+      </button>
+      <p className="text-muted mt-4 text-xs">
+        Or call{' '}
+        <a className="hover:text-primary underline" href="tel:+201001112222">
+          <bdi dir="ltr">+20 100 111 2222</bdi>
+        </a>
       </p>
     </div>
   );
