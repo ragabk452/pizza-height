@@ -6,6 +6,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { JwtPayload } from '../../common/decorators/current-user.decorator';
 import { LoginDto } from './dto/login.dto';
@@ -166,7 +167,7 @@ export class AuthService {
             })
           )?.refreshToken;
 
-    if (!storedToken || storedToken !== refreshToken) {
+    if (!storedToken || !AuthService.tokenMatches(refreshToken, storedToken)) {
       throw new UnauthorizedException('Refresh token revoked');
     }
 
@@ -224,20 +225,42 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
+  /**
+   * Refresh tokens are long-lived (7d) bearer credentials, so they are stored
+   * as a SHA-256 digest rather than in the clear: a dump of the users table no
+   * longer hands the reader a working session for every account. SHA-256 is
+   * the right primitive here (not bcrypt) because the input is already a
+   * high-entropy signed JWT, not a guessable human password — there is nothing
+   * for a work factor to defend against, and auth would pay bcrypt's cost on
+   * every refresh.
+   */
+  private static hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  /** Constant-time compare, so a stored digest can't be recovered by timing. */
+  private static tokenMatches(token: string, storedHash: string): boolean {
+    const a = Buffer.from(AuthService.hashToken(token), 'hex');
+    const b = Buffer.from(storedHash, 'hex');
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
+  }
+
   private async persistRefreshToken(
     type: 'staff' | 'customer',
     id: string,
     token: string | null,
   ) {
+    const stored = token === null ? null : AuthService.hashToken(token);
     if (type === 'staff') {
       await this.prisma.user.update({
         where: { id },
-        data: { refreshToken: token },
+        data: { refreshToken: stored },
       });
     } else {
       await this.prisma.customer.update({
         where: { id },
-        data: { refreshToken: token },
+        data: { refreshToken: stored },
       });
     }
   }
